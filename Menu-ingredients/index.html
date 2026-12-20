@@ -2302,8 +2302,12 @@ function bundleNewPrice(menu, opt) {
 function bundleSaving(c, menu, opt) {
   const price = parseFloat(bundleSellPrice(menu, opt));
   if (!c.listed || !isFinite(price) || price <= 0) return null;
-  const off = c.list - price;
-  return { list: c.list, price, off, pct: c.list > 0 ? off / c.list * 100 : null };
+  /* The saving is quoted against the dearest thing in every group — what the
+     set is worth to a customer who orders the best of it. The average and the
+     cheapest end are carried along for the line underneath, because the
+     dearest end is the most the set can claim, not what every table takes. */
+  const at = v => ({ list: v, off: v - price, pct: v > 0 ? (v - price) / v * 100 : null });
+  return Object.assign({ price, avg: at(c.list), low: at(c.listLo) }, at(c.listHi));
 }
 /* why a line adds nothing to the total yet */
 function bundleLineIssue(l) {
@@ -2932,8 +2936,8 @@ function bundleCardHtml(menu) {
   const sv = bundleSaving(c, menu, cur);
   const savingHtml = !sv ? "" : `
     <div class="cost-rule"></div>
-    <span class="cost-label">🧾 ซื้อแยกทีละอย่าง • Bought separately:</span>
-    <span class="cost-main" title="รวมราคาขายปกติของทุกอย่างในเซ็ต${c.listVaries ? " — กลุ่มตัวเลือกคิดแบบเฉลี่ย" : ""}">${esc(fmtPrice(sv.list))}</span>
+    <span class="cost-label">🧾 ซื้อแยกทีละอย่าง${c.listVaries ? " (เลือกแพงสุดทุกกลุ่ม)" : ""} • Bought separately:</span>
+    <span class="cost-main" title="รวมราคาขายปกติของทุกอย่างในเซ็ต${c.listVaries ? " — กลุ่มตัวเลือกคิดจากตัวที่แพงที่สุด" : ""}">${esc(fmtPrice(sv.list))}</span>
     ${sv.off > 0
       ? `<span class="cost-label">💸 ลูกค้าประหยัด • Customer saves</span>
          <span class="profit-main">${esc(fmtPrice(sv.off))}</span>
@@ -2945,14 +2949,14 @@ function bundleCardHtml(menu) {
            <span class="pct-pill loss">+${esc(fmtPct(-sv.pct))}</span>`
         : `<span class="cost-label">เท่ากับซื้อแยกพอดี • the same as à la carte</span>`}
     ${c.listVaries
-      /* at one end of the choices the set may stop being a discount at all,
-         so each end says which way it falls rather than printing a minus */
+      /* the headline is the dearest end, so the line underneath gives the two
+         the customer is likelier to land on. At the cheap end the set can
+         stop being a discount at all, which is said in words rather than as
+         a minus in front of a saving. */
       ? (() => {
-          const at = v => {
-            const pct = v > 0 ? (v - sv.price) / v * 100 : null;
-            return `${fmtPrice(v)} (${pct !== null && pct < 0 ? `เซ็ตแพงกว่า ${fmtPct(-pct)}` : `ลด ${fmtPct(pct)}`})`;
-          };
-          return `<span class="cost-note">ถ้าลูกค้าเลือกของแพงสุดทุกกลุ่ม ซื้อแยก ${esc(at(c.listHi))} ถ้าเลือกของถูกสุด ${esc(at(c.listLo))}</span>`;
+          const at = s => `${fmtPrice(s.list)} (${
+            s.pct !== null && s.pct < 0 ? `เซ็ตแพงกว่า ${fmtPct(-s.pct)}` : `ลด ${fmtPct(s.pct)}`})`;
+          return `<span class="cost-note">ถ้าเลือกแบบกลาง ๆ ซื้อแยก ${esc(at(sv.avg))} · ถ้าเลือกของถูกสุดทุกกลุ่ม ${esc(at(sv.low))}</span>`;
         })() : ""}
     ${c.listMissing
       ? `<span class="cost-note">* เทียบจาก ${c.listed} ใน ${c.listed + c.listMissing} รายการ — อีก ${c.listMissing} รายการยังไม่มีราคาขายของตัวเอง ส่วนลดจริงจึงมากกว่านี้</span>` : ""}`;
